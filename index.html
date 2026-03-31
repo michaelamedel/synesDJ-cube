@@ -1,0 +1,1043 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>synesDJ · CUBE</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700;900&display=swap" rel="stylesheet">
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/p5.js/1.9.4/p5.min.js"></script>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      background: #0d0d0d;
+      color: #aaa;
+      font-family: 'Orbitron', monospace;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      min-height: 100vh;
+      padding: 28px 20px 56px;
+    }
+
+    /* Scanline overlay */
+    body::after {
+      content: '';
+      position: fixed;
+      inset: 0;
+      background: repeating-linear-gradient(
+        0deg,
+        transparent,
+        transparent 3px,
+        rgba(0,0,0,0.04) 3px,
+        rgba(0,0,0,0.04) 4px
+      );
+      pointer-events: none;
+      z-index: 9999;
+    }
+
+    /* ── Header ── */
+    header {
+      width: 100%;
+      max-width: 520px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 6px;
+    }
+
+    .brand {
+      font-size: 1.05em;
+      font-weight: 700;
+      letter-spacing: 0.18em;
+      color: #c8963e;
+    }
+    .brand span { color: #555; font-weight: 400; }
+
+    #connect-btn {
+      background: transparent;
+      color: #c8963e;
+      border: 1px solid #c8963e;
+      padding: 7px 18px;
+      font-family: 'Orbitron', monospace;
+      font-size: 0.62em;
+      letter-spacing: 0.2em;
+      cursor: pointer;
+      border-radius: 2px;
+      transition: background 0.12s, color 0.12s, box-shadow 0.12s;
+    }
+    #connect-btn:hover {
+      background: #c8963e;
+      color: #0d0d0d;
+      box-shadow: 0 0 10px #c8963e88;
+    }
+    #connect-btn.active { background: #1a1000; color: #c8963e; border-color: #a07020; }
+    #connect-btn:disabled { opacity: 0.25; cursor: default; }
+
+    .sub-header {
+      width: 100%;
+      max-width: 520px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 16px;
+    }
+
+    .song-label {
+      font-size: 0.52em;
+      letter-spacing: 0.22em;
+      color: #555;
+    }
+
+    #status {
+      font-size: 0.52em;
+      letter-spacing: 0.18em;
+      color: #444;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    #status-dot {
+      width: 7px; height: 7px;
+      border-radius: 50%;
+      background: #333;
+      flex-shrink: 0;
+    }
+    #status.connected #status-dot { background: #c8963e; box-shadow: 0 0 6px #c8963e; }
+    #status.error #status-dot     { background: #c03030; }
+
+    #no-serial-warning {
+      display: none;
+      color: #b06030;
+      font-size: 0.6em;
+      margin-bottom: 12px;
+      text-align: center;
+      max-width: 400px;
+      line-height: 1.8;
+      letter-spacing: 0.08em;
+    }
+
+    /* ── Preview panel ── */
+    #preview-panel {
+      width: 100%;
+      max-width: 520px;
+      background: #080808;
+      border: 1px solid #1c1c1c;
+      border-radius: 2px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: 16px 0 14px;
+      margin-bottom: 14px;
+    }
+
+    #cube-preview {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    #cube-preview canvas { display: block; }
+
+    /* Beat dots */
+    #beat-dots {
+      display: flex;
+      gap: 10px;
+      margin-top: 12px;
+    }
+    .beat-dot {
+      width: 8px; height: 8px;
+      border-radius: 50%;
+      background: #222;
+      transition: background 0.05s, box-shadow 0.05s;
+    }
+    .beat-dot.active {
+      background: #c8963e;
+      box-shadow: 0 0 8px #c8963eaa;
+    }
+
+    /* ── Controls row ── */
+    .controls-row {
+      width: 100%;
+      max-width: 520px;
+      display: grid;
+      grid-template-columns: 130px 1fr 150px;
+      gap: 10px;
+      margin-bottom: 12px;
+    }
+
+    .ctrl-box {
+      background: #0c0c0c;
+      border: 1px solid #1e1e1e;
+      border-radius: 2px;
+      padding: 12px 10px 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .ctrl-label {
+      font-size: 0.5em;
+      letter-spacing: 0.3em;
+      color: #555;
+      margin-bottom: 2px;
+    }
+
+    /* BPM number input */
+    #bpm-input {
+      font-family: 'Orbitron', monospace;
+      font-size: 2.5em;
+      font-weight: 900;
+      color: #c8963e;
+      background: transparent;
+      border: none;
+      border-bottom: 1px solid #2a2a2a;
+      width: 100%;
+      text-align: center;
+      outline: none;
+      letter-spacing: 0.05em;
+      padding: 2px 0;
+    }
+    #bpm-input::-webkit-inner-spin-button,
+    #bpm-input::-webkit-outer-spin-button { -webkit-appearance: none; }
+    #bpm-input:focus { border-bottom-color: #c8963e; }
+
+    /* Generic dark button */
+    .ctrl-btn {
+      background: #111;
+      color: #888;
+      border: 1px solid #222;
+      padding: 6px 0;
+      font-family: 'Orbitron', monospace;
+      font-size: 0.52em;
+      letter-spacing: 0.2em;
+      cursor: pointer;
+      border-radius: 2px;
+      transition: background 0.12s, color 0.12s, box-shadow 0.12s, border-color 0.12s;
+    }
+    .ctrl-btn:hover {
+      color: #c8963e;
+      border-color: #c8963e44;
+    }
+    .ctrl-btn.gold {
+      color: #c8963e;
+      border-color: #c8963e;
+      box-shadow: 0 0 8px #c8963e44;
+    }
+
+    /* Pattern grid */
+    .pattern-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 6px;
+    }
+
+    /* Cascade slider */
+    #cascade-slider {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 100%;
+      height: 3px;
+      background: #222;
+      outline: none;
+      border-radius: 0;
+    }
+    #cascade-slider::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 14px;
+      height: 14px;
+      background: #c8963e;
+      border-radius: 50%;
+      cursor: pointer;
+      box-shadow: 0 0 6px #c8963e88;
+    }
+    #cascade-slider::-moz-range-thumb {
+      width: 14px;
+      height: 14px;
+      background: #c8963e;
+      border: none;
+      border-radius: 50%;
+      cursor: pointer;
+    }
+
+    #cascade-val {
+      font-size: 0.52em;
+      color: #c8963e;
+      letter-spacing: 0.1em;
+      text-align: center;
+    }
+
+    /* ── Palette section ── */
+    .palette-section {
+      width: 100%;
+      max-width: 520px;
+      background: #0c0c0c;
+      border: 1px solid #1e1e1e;
+      border-radius: 2px;
+      padding: 14px 14px 12px;
+    }
+
+    .palette-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 12px;
+    }
+
+    .pal-label {
+      font-size: 0.5em;
+      letter-spacing: 0.3em;
+      color: #555;
+    }
+
+    .pal-actions {
+      display: flex;
+      gap: 8px;
+      align-items: center;
+    }
+
+    #reset-btn {
+      background: transparent;
+      color: #555;
+      border: 1px solid #2a2a2a;
+      padding: 5px 12px;
+      font-family: 'Orbitron', monospace;
+      font-size: 0.48em;
+      letter-spacing: 0.2em;
+      cursor: pointer;
+      border-radius: 2px;
+    }
+    #reset-btn:hover { color: #888; border-color: #444; }
+
+    #send-btn {
+      background: transparent;
+      color: #c8963e;
+      border: 1px solid #c8963e;
+      padding: 6px 16px;
+      font-family: 'Orbitron', monospace;
+      font-size: 0.52em;
+      letter-spacing: 0.2em;
+      cursor: pointer;
+      border-radius: 2px;
+      transition: background 0.12s, color 0.12s, box-shadow 0.12s;
+    }
+    #send-btn:hover {
+      background: #c8963e;
+      color: #0d0d0d;
+      box-shadow: 0 0 10px #c8963e88;
+    }
+    #send-btn:disabled { opacity: 0.25; cursor: default; }
+
+    .palette-row {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .color-pick-wrap {
+      position: relative;
+      width: 48px;
+      height: 48px;
+    }
+    .color-pick-wrap input[type="color"] {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      opacity: 0;
+      cursor: pointer;
+    }
+    .color-pick-swatch {
+      width: 48px;
+      height: 48px;
+      border: 1px solid rgba(200,150,62,0.2);
+      pointer-events: none;
+      border-radius: 2px;
+    }
+    .color-pick-wrap:hover .color-pick-swatch {
+      border-color: #c8963e;
+      box-shadow: 0 0 6px #c8963e55;
+    }
+
+    #send-status {
+      font-size: 0.52em;
+      letter-spacing: 0.15em;
+      color: #555;
+      margin-top: 8px;
+      min-height: 1em;
+    }
+    #send-status.ok  { color: #c8963e; }
+    #send-status.err { color: #c03030; }
+  </style>
+</head>
+<body>
+
+  <header>
+    <div class="brand">synesDJ <span>·</span> CUBE</div>
+    <button id="connect-btn">&#x2B21; CONNECT</button>
+  </header>
+
+  <div class="sub-header">
+    <div class="song-label"></div>
+    <div id="status">
+      <div id="status-dot"></div>
+      <span id="status-text">OFFLINE</span>
+    </div>
+  </div>
+
+  <div id="no-serial-warning">
+    Web Serial requires Chrome or Edge.<br>
+    Open this file locally in a Chromium-based browser.
+  </div>
+
+  <!-- Preview -->
+  <div id="preview-panel">
+    <div id="cube-preview"></div>
+    <div id="beat-dots">
+      <div class="beat-dot" id="bd0"></div>
+      <div class="beat-dot" id="bd1"></div>
+      <div class="beat-dot" id="bd2"></div>
+      <div class="beat-dot" id="bd3"></div>
+    </div>
+  </div>
+
+  <!-- Controls -->
+  <div class="controls-row">
+
+    <!-- BPM -->
+    <div class="ctrl-box">
+      <div class="ctrl-label">BPM</div>
+      <input type="number" id="bpm-input" min="40" max="300" value="130">
+      <button class="ctrl-btn" id="tap-btn">TAP TEMPO</button>
+      <button class="ctrl-btn gold" id="sync-btn">START / RESYNC</button>
+    </div>
+
+    <!-- Pattern -->
+    <div class="ctrl-box">
+      <div class="ctrl-label">PATTERN</div>
+      <div class="pattern-grid">
+        <button class="ctrl-btn gold" data-ptn="0">PULSE</button>
+        <button class="ctrl-btn" data-ptn="1">CHECKER</button>
+        <button class="ctrl-btn" data-ptn="2">SWEEP</button>
+        <button class="ctrl-btn" data-ptn="3">RADIATE</button>
+        <button class="ctrl-btn" data-ptn="4">GLIMMER</button>
+        <button class="ctrl-btn" data-ptn="5">WAVE</button>
+      </div>
+      <button class="ctrl-btn gold" id="auto-btn">AUTO-CYCLE</button>
+    </div>
+
+    <!-- Cascade -->
+    <div class="ctrl-box">
+      <div class="ctrl-label">CASCADE</div>
+      <input type="range" id="cascade-slider" min="0" max="200" step="10" value="0">
+      <div id="cascade-val">0 ms</div>
+    </div>
+
+  </div>
+
+  <!-- Palette -->
+  <div class="palette-section">
+    <div class="palette-header">
+      <div class="pal-label">PALETTE</div>
+      <div class="pal-actions">
+        <button id="reset-btn">RESET</button>
+        <button id="send-btn" disabled>SEND TO BOARD</button>
+      </div>
+    </div>
+    <div class="palette-row" id="picker-row"></div>
+    <div id="send-status"></div>
+  </div>
+
+<script>
+// ─────────────────────────────────────────────────────────────────────────────
+// Color helpers
+// ─────────────────────────────────────────────────────────────────────────────
+function hueToRgb(hue, sat = 1, val = 1) {
+  const h6 = (hue / 65535) * 6;
+  const i  = Math.floor(h6) % 6;
+  const f  = h6 - Math.floor(h6);
+  const p  = val * (1 - sat);
+  const q  = val * (1 - f * sat);
+  const t  = val * (1 - (1 - f) * sat);
+  const lut = [[val,t,p],[q,val,p],[p,val,t],[p,q,val],[t,p,val],[val,p,q]];
+  return lut[i].map(x => Math.round(x * 255));
+}
+
+function rgbToHex(rgb) {
+  return '#' + rgb.map(v => v.toString(16).padStart(2,'0')).join('');
+}
+
+function hexToRgb(hex) {
+  return [
+    parseInt(hex.slice(1,3),16),
+    parseInt(hex.slice(3,5),16),
+    parseInt(hex.slice(5,7),16),
+  ];
+}
+
+function rgbToHue(rgb) {
+  const r = rgb[0] / 255;
+  const g = rgb[1] / 255;
+  const b = rgb[2] / 255;
+  const max = Math.max(r,g,b), min = Math.min(r,g,b), d = max - min;
+  if (d === 0) return 0;
+  let h;
+  if (max === r) h = ((g - b) / d) % 6;
+  else if (max === g) h = (b - r) / d + 2;
+  else h = (r - g) / d + 4;
+  if (h < 0) h += 6;
+  return Math.round((h / 6) * 65535);
+}
+
+function lerpHue(a, b, t) {
+  let d = b - a;
+  if (d > 32767) d -= 65536;
+  if (d < -32768) d += 65536;
+  let h = a + d * t;
+  if (h < 0) h += 65536;
+  if (h > 65535) h -= 65536;
+  return Math.round(h);
+}
+
+function scaleRgb(rgb, t) {
+  return rgb.map(v => Math.round(v * t));
+}
+
+function blendRgb(a, b, t) {
+  return a.map((v, i) => Math.round(v * (1 - t) + b[i] * t));
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Globals shared between serial, BPM scheduler, and p5 sketch
+// ─────────────────────────────────────────────────────────────────────────────
+const DEFAULT_PALETTE_HUES = [58000, 54000, 49000, 44000];
+const DEFAULT_PALETTE_RGB  = DEFAULT_PALETTE_HUES.map(h => hueToRgb(h, 1, 1));
+let activePalette = DEFAULT_PALETTE_RGB.map(rgb => rgb.slice());
+const BEAT_PAL = [0, 3, 2, 1];
+
+let currentBpm     = 130;
+let currentPattern = 0;
+let currentDelay   = 0;   // cascade delay ms
+let autoCycle      = true;
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Web Serial
+// ─────────────────────────────────────────────────────────────────────────────
+const connectBtn   = document.getElementById('connect-btn');
+const statusEl     = document.getElementById('status');
+const statusText   = document.getElementById('status-text');
+const noSerialEl   = document.getElementById('no-serial-warning');
+const sendBtn      = document.getElementById('send-btn');
+const sendStatus   = document.getElementById('send-status');
+
+let port   = null;
+let writer = null;
+let reader = null;
+
+if (!('serial' in navigator)) {
+  noSerialEl.style.display = 'block';
+  connectBtn.disabled = true;
+}
+
+function setStatus(msg, cls) {
+  statusText.textContent = msg;
+  statusEl.className = cls || '';
+}
+
+async function sendPacket(str) {
+  if (!writer) return false;
+  try {
+    await writer.write(new TextEncoder().encode(str));
+    return true;
+  } catch(err) {
+    console.warn('Serial write failed:', err);
+    return false;
+  }
+}
+
+async function syncState() {
+  await sendPacket(`BPM:${currentBpm}\n`);
+  await sendPacket(`DLY:${currentDelay}\n`);
+  await sendPacket(`PTN:${currentPattern}\n`);
+  await sendPacket(`AUTO:${autoCycle ? 1 : 0}\n`);
+}
+
+connectBtn.addEventListener('click', async () => {
+  if (port) {
+    try { reader?.cancel(); } catch(_) {}
+    try { writer?.releaseLock(); } catch(_) {}
+    try { await port.close(); } catch(_) {}
+    port = writer = reader = null;
+    connectBtn.textContent = '\u2B21 CONNECT';
+    connectBtn.classList.remove('active');
+    sendBtn.disabled = true;
+    setStatus('OFFLINE', '');
+    return;
+  }
+  try {
+    port = await navigator.serial.requestPort();
+    await port.open({ baudRate: 9600 });
+    writer = port.writable.getWriter();
+    connectBtn.textContent = '\u2B21 DISCONNECT';
+    connectBtn.classList.add('active');
+    sendBtn.disabled = false;
+    setStatus('CONNECTED', 'connected');
+    listenForAck();
+    // Sync current UI state to Arduino
+    setTimeout(syncState, 500);
+  } catch(err) {
+    port = writer = null;
+    setStatus('ERROR', 'error');
+  }
+});
+
+async function listenForAck() {
+  if (!port) return;
+  try {
+    const dec = new TextDecoderStream();
+    port.readable.pipeTo(dec.writable).catch(()=>{});
+    reader = dec.readable.getReader();
+    let buf = '';
+    while (true) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      buf += value;
+      if (buf.includes('ACK')) {
+        sendStatus.textContent = 'Board updated \u2713';
+        sendStatus.className = 'ok';
+        setTimeout(() => { sendStatus.textContent=''; sendStatus.className=''; }, 2500);
+        buf = '';
+      }
+    }
+  } catch(_) {}
+}
+
+sendBtn.addEventListener('click', async () => {
+  let ok = true;
+  for (let i = 0; i < activePalette.length; i++) {
+    const rgb = activePalette[i];
+    const cmd = `PALC:${i},${rgb[0]},${rgb[1]},${rgb[2]}\n`;
+    const sent = await sendPacket(cmd);
+    ok = ok && sent;
+  }
+  sendStatus.textContent = ok ? 'Sending\u2026' : 'Not connected';
+  sendStatus.className   = ok ? '' : 'err';
+});
+
+// ─────────────────────────────────────────────────────────────────────────────
+// BPM control + tap tempo
+// ─────────────────────────────────────────────────────────────────────────────
+const bpmInput = document.getElementById('bpm-input');
+let bpmDebounce = null;
+let tapTimes = [];
+
+function applyBpm(val) {
+  val = Math.max(40, Math.min(300, val));
+  currentBpm = val;
+  bpmInput.value = val;
+  // Auto-send to board after 300ms debounce
+  clearTimeout(bpmDebounce);
+  bpmDebounce = setTimeout(() => {
+    sendPacket(`BPM:${currentBpm}\n`);
+  }, 300);
+}
+
+bpmInput.addEventListener('change', () => {
+  applyBpm(parseInt(bpmInput.value, 10) || 130);
+});
+bpmInput.addEventListener('input', () => {
+  const v = parseInt(bpmInput.value, 10);
+  if (v >= 40 && v <= 300) applyBpm(v);
+});
+
+document.getElementById('tap-btn').addEventListener('click', () => {
+  const now = performance.now();
+  tapTimes.push(now);
+  if (tapTimes.length > 6) tapTimes.shift();
+  if (tapTimes.length >= 2) {
+    let total = 0;
+    for (let i = 1; i < tapTimes.length; i++) total += tapTimes[i] - tapTimes[i-1];
+    const avgMs = total / (tapTimes.length - 1);
+    const bpm = Math.round(60000 / avgMs);
+    applyBpm(bpm);
+  }
+});
+
+const syncBtn = document.getElementById('sync-btn');
+syncBtn.addEventListener('click', () => {
+  resetBeatClock(true);
+  sendPacket('SYNC\n');
+});
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Pattern selector
+// ─────────────────────────────────────────────────────────────────────────────
+const patternBtns = document.querySelectorAll('[data-ptn]');
+const autoBtn = document.getElementById('auto-btn');
+
+function updateAutoButton() {
+  autoBtn.classList.toggle('gold', autoCycle);
+}
+
+updateAutoButton();
+
+autoBtn.addEventListener('click', () => {
+  autoCycle = !autoCycle;
+  updateAutoButton();
+  sendPacket(`AUTO:${autoCycle ? 1 : 0}\n`);
+});
+
+
+patternBtns.forEach(btn => {
+  btn.addEventListener('click', () => {
+    const idx = parseInt(btn.dataset.ptn, 10);
+    currentPattern = idx;
+    patternBtns.forEach(b => b.classList.toggle('gold', b.dataset.ptn == idx));
+    sendPacket(`PTN:${currentPattern}\n`);
+    if (autoCycle) {
+      autoCycle = false;
+      updateAutoButton();
+      sendPacket('AUTO:0\n');
+    }
+  });
+});
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Cascade delay slider
+// ─────────────────────────────────────────────────────────────────────────────
+const cascadeSlider = document.getElementById('cascade-slider');
+const cascadeVal    = document.getElementById('cascade-val');
+let delayDebounce = null;
+
+cascadeSlider.addEventListener('input', () => {
+  currentDelay = parseInt(cascadeSlider.value, 10);
+  cascadeVal.textContent = currentDelay + ' ms';
+  clearTimeout(delayDebounce);
+  delayDebounce = setTimeout(() => {
+    sendPacket(`DLY:${currentDelay}\n`);
+  }, 300);
+});
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Palette pickers
+// ─────────────────────────────────────────────────────────────────────────────
+const pickerInputs = [];
+const pickerRow = document.getElementById('picker-row');
+
+DEFAULT_PALETTE_RGB.forEach((rgb, idx) => {
+  const wrap   = document.createElement('div');
+  wrap.className = 'color-pick-wrap';
+  const swatch = document.createElement('div');
+  swatch.className = 'color-pick-swatch';
+  swatch.style.background = rgbToHex(rgb);
+  const input = document.createElement('input');
+  input.type = 'color';
+  input.value = rgbToHex(rgb);
+  input.addEventListener('input', () => {
+    swatch.style.background = input.value;
+    activePalette[idx] = hexToRgb(input.value);
+  });
+  wrap.appendChild(swatch);
+  wrap.appendChild(input);
+  pickerRow.appendChild(wrap);
+  pickerInputs.push(input);
+});
+
+document.getElementById('reset-btn').addEventListener('click', () => {
+  DEFAULT_PALETTE_RGB.forEach((rgb, i) => {
+    activePalette[i] = rgb.slice();
+    pickerInputs[i].value = rgbToHex(rgb);
+    pickerInputs[i].previousElementSibling.style.background = rgbToHex(rgb);
+  });
+});
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Beat scheduler → drives beat dots + p5 beat clock
+// ─────────────────────────────────────────────────────────────────────────────
+const beatDots = [
+  document.getElementById('bd0'),
+  document.getElementById('bd1'),
+  document.getElementById('bd2'),
+  document.getElementById('bd3'),
+];
+
+// Shared beat state read by p5 sketch
+let jsBeatTick  = performance.now();
+let jsBeatNum   = 0;
+let jsBeatCount = 0;
+let jsStartTime = performance.now();
+let beatTimer   = null;
+
+function getBeatMs() { return 60000 / currentBpm; }
+
+function fireBeat() {
+  jsBeatNum = jsBeatCount % 4;
+  jsBeatTick = performance.now();
+  const dot = beatDots[jsBeatNum];
+  dot.classList.add('active');
+  setTimeout(() => dot.classList.remove('active'), 280);
+  jsBeatCount += 1;
+}
+
+function scheduleBeat() {
+  const beatMs  = getBeatMs();
+  const nextTime = jsStartTime + jsBeatCount * beatMs;
+  const delay = Math.max(0, nextTime - performance.now());
+  beatTimer = setTimeout(() => {
+    fireBeat();
+    scheduleBeat();
+  }, delay);
+}
+
+function resetBeatClock(fireImmediately) {
+  if (beatTimer) clearTimeout(beatTimer);
+  jsBeatCount = 0;
+  jsStartTime = performance.now();
+  if (fireImmediately) fireBeat();
+  scheduleBeat();
+}
+resetBeatClock(true);
+
+// ─────────────────────────────────────────────────────────────────────────────
+// p5.js Isometric Cube Preview
+// ─────────────────────────────────────────────────────────────────────────────
+new p5(function(p) {
+  const N = 8;
+  const S = 15;                            // cell side length (pixels)
+  const W = S * Math.sqrt(3) / 2;         // horizontal iso step
+  const H = S / 2;                         // vertical iso step
+
+  // Convert 3D grid corner → 2D screen
+  function sp(gx, gy, gz, ox, oy) {
+    return [
+      (ox + (gx - gy) * W) | 0,
+      (oy - gz * S + (gx + gy) * H) | 0
+    ];
+  }
+
+  // Inset corners toward centroid by factor (0=none, 1=full collapse)
+  function insetCorners(corners, factor) {
+    const cx = corners.reduce((s, c) => s + c[0], 0) / corners.length;
+    const cy = corners.reduce((s, c) => s + c[1], 0) / corners.length;
+    return corners.map(([x, y]) => [
+      cx + (x - cx) * factor,
+      cy + (y - cy) * factor,
+    ]);
+  }
+
+  function drawCell(corners, fillColor) {
+    const ic = insetCorners(corners, 0.88);
+    p.noStroke();
+    p.fill(fillColor);
+    p.beginShape();
+    ic.forEach(([x, y]) => p.vertex(x, y));
+    p.endShape(p.CLOSE);
+  }
+
+  // Flash decay for a panel (with cascade offset from currentDelay)
+  function flashDecay(panelIdx, now) {
+    const beatMs = getBeatMs();
+    const delay  = panelIdx * currentDelay;
+    const t = (now - jsBeatTick - delay) / beatMs;
+    if (t < 0 || t > 1) return 0;
+    const raw = 1 - t;
+    return raw * raw;
+  }
+
+  function cellColor(panelIdx, now, shadeFactor) {
+    const fd    = flashDecay(panelIdx, now);
+    const bIdx  = BEAT_PAL[jsBeatNum % 4];
+    const fRgb  = scaleRgb(activePalette[bIdx], shadeFactor);
+    const aRgb  = scaleRgb(activePalette[1], 0.08 * shadeFactor);
+    const rgb   = blendRgb(aRgb, fRgb, fd);
+    return p.color(rgb[0], rgb[1], rgb[2]);
+  }
+
+  // Pattern-specific cell colors for the preview
+  function checkerColor(panelIdx, now, row, col, shadeFactor) {
+    const fd   = flashDecay(panelIdx, now);
+    const cell = ((row + col) % 2 === 0) ^ (jsBeatNum % 2 === 1);
+    const base = cell ? activePalette[0] : activePalette[3];
+    const val  = (cell ? 0.82 : 0.51) * shadeFactor;
+    const rgb  = scaleRgb(base, val);
+    const fRgb = scaleRgb(activePalette[BEAT_PAL[jsBeatNum%4]], shadeFactor);
+    return p.color(...blendRgb(rgb, fRgb, fd * 0.45));
+  }
+
+  function panelCoord(panelIdx, row, col) {
+    // corner at (0,0,0), axes: x→right, y→back, z→up
+    switch(panelIdx) {
+      case 0: return [0, row, col]; // left face
+      case 1: return [col, row, 0]; // bottom face
+      case 2: return [col, 0, row]; // back face
+      default: return [0,0,0];
+    }
+  }
+
+  function panelCoordSweep(panelIdx, row, col) {
+    if (panelIdx === 1) {
+      // bottom face rotated 90° for sweep (UI only)
+      return panelCoord(panelIdx, col, row);
+    }
+    return panelCoord(panelIdx, row, col);
+  }
+
+  function sweepColor(panelIdx, now, row, col, shadeFactor) {
+    const beatMs  = getBeatMs();
+    const span = 21;
+    const phase = ((now / beatMs) * 2.0) % span;
+    const fd  = flashDecay(panelIdx, now);
+    const [x, y, z] = panelCoordSweep(panelIdx, row, col);
+    const s = x + y + z;
+    const dist = Math.abs(s - phase);
+    const bright = Math.max(0, 1 - dist * 0.35) * (0.25 + 0.75 * fd) * shadeFactor;
+    const rgb = scaleRgb(activePalette[BEAT_PAL[jsBeatNum%4]], bright);
+    return p.color(...rgb);
+  }
+
+  function radiateColor(panelIdx, now, row, col, shadeFactor) {
+    const beatMs = getBeatMs();
+    const phase  = (now - jsBeatTick) / beatMs;
+    const dr = row - 3.5, dc = col - 3.5;
+    const dist = Math.sqrt(dr*dr + dc*dc);
+    const ring = Math.abs(dist - phase * 6);
+    let bright = Math.max(0, 1 - ring * 0.65);
+    bright = bright * bright * shadeFactor;
+    const ambient = scaleRgb(activePalette[3], 0.10 * shadeFactor);
+    const baseHue = rgbToHue(activePalette[2]);
+    const edgeHue = rgbToHue(activePalette[3]);
+    const t = Math.min(1, dist / 5.66);
+    const hue = lerpHue(baseHue, edgeHue, t);
+    const fRgb = hueToRgb(hue % 65535, 1, bright);
+    return p.color(...blendRgb(ambient, fRgb, Math.min(1, bright * 3)));
+  }
+
+  const glimmerBright = new Float32Array(192);
+  const glimmerColorIdx = new Uint8Array(192);
+
+  function glimmerColor(panelIdx, now, row, col, shadeFactor) {
+    const idx = panelIdx * 64 + row * 8 + col;
+    const base = 0.00 + 0.04 * flashDecay(panelIdx, now);
+    const spark = glimmerBright[idx];
+    const palIdx = glimmerColorIdx[idx] % activePalette.length;
+    const baseRgb = scaleRgb(activePalette[BEAT_PAL[jsBeatNum%4]], Math.min(1, base));
+    const sparkRgb = scaleRgb(activePalette[palIdx], Math.min(1, spark));
+    const rgb = blendRgb(baseRgb, sparkRgb, Math.min(1, spark));
+    return p.color(...rgb.map(v => Math.round(v * shadeFactor)));
+  }
+
+  function waveFoldColor(panelIdx, now, row, col, shadeFactor) {
+    let x, y, z;
+    if (panelIdx === 1) {
+      // bottom face: use shared coords but flip X to move right→left
+      [x, y, z] = panelCoord(panelIdx, row, col);
+      x = 7 - x;
+    } else {
+      [x, y, z] = panelCoord(panelIdx, row, col);
+    }
+    const s = (x + y + z) * 0.45 + now * 0.003;
+    const w = Math.sin(s);
+    const folded = 1 - Math.abs(w);
+    const bright = folded * (0.25 + 0.75 * flashDecay(panelIdx, now)) * shadeFactor;
+    const rgb = scaleRgb(activePalette[BEAT_PAL[jsBeatNum%4]], Math.min(1, bright));
+    return p.color(...rgb);
+  }
+
+  function getColor(panelIdx, now, row, col, shadeFactor) {
+    switch(currentPattern) {
+      case 1: return checkerColor(panelIdx, now, row, col, shadeFactor);
+      case 2: return sweepColor(panelIdx, now, row, col, shadeFactor);
+      case 3: return radiateColor(panelIdx, now, row, col, shadeFactor);
+      case 4: return glimmerColor(panelIdx, now, row, col, shadeFactor);
+      case 5: return waveFoldColor(panelIdx, now, row, col, shadeFactor);
+      default: return cellColor(panelIdx, now, shadeFactor);
+    }
+  }
+
+  // Match hardware orientation:
+  // - 180° flip for all panels
+  // - extra horizontal flip for panels 1 (bottom) and 2 (back)
+  function mapLogical(panelIdx, row, col) {
+    let r = 7 - row;
+    let c = 7 - col;
+    if (panelIdx === 1 || panelIdx === 2) {
+      c = 7 - c;
+    }
+    if (panelIdx === 0) {
+      c = 7 - c; // extra flip for left face in preview
+    }
+    return [r, c];
+  }
+
+  p.setup = function() {
+    p.createCanvas(360, 280);
+    p.frameRate(40);
+  };
+
+  p.draw = function() {
+    p.background(8);
+    const now = p.millis();
+    const ox  = p.width / 2;
+    const oy  = p.height / 2 + 20;   // move up slightly to avoid floor clipping
+
+    // Update glimmer sparkles (preview only)
+    for (let i = 0; i < glimmerBright.length; i++) {
+      if (glimmerBright[i] > 0.001) glimmerBright[i] *= 0.90;
+      else glimmerBright[i] = 0;
+    }
+    if (Math.random() < 0.006) {
+      const idx = Math.floor(Math.random() * glimmerBright.length);
+      glimmerBright[idx] = 0.5 + Math.random() * 0.4;
+      glimmerColorIdx[idx] = Math.floor(Math.random() * activePalette.length);
+    }
+
+    // Interior-corner view: left, right, bottom faces meet at center.
+    // Map: Left = Panel 0, Right (back face) = Panel 2, Bottom = Panel 1.
+
+    // Left face (gx=0): Panel 0 — shading 72%
+    for (let row = N-1; row >= 0; row--) {
+      for (let hz = N-1; hz >= 0; hz--) {
+        const [lr, lc] = mapLogical(0, row, hz);
+        const c = getColor(0, now, lr, lc, 0.72);
+        drawCell([
+          sp(0, row,   hz+1, ox, oy),
+          sp(0, row+1, hz+1, ox, oy),
+          sp(0, row+1, hz,   ox, oy),
+          sp(0, row,   hz,   ox, oy),
+        ], c);
+      }
+    }
+
+    // Right face (gy=0): Panel 2 — shading 58%
+    for (let col = 0; col < N; col++) {
+      for (let hz = N-1; hz >= 0; hz--) {
+        const [lr, lc] = mapLogical(2, hz, col);
+        const c = getColor(2, now, lr, lc, 0.58);
+        drawCell([
+          sp(col,   0, hz+1, ox, oy),
+          sp(col+1, 0, hz+1, ox, oy),
+          sp(col+1, 0, hz,   ox, oy),
+          sp(col,   0, hz,   ox, oy),
+        ], c);
+      }
+    }
+
+    // Bottom face (gz=0): Panel 1 — full brightness
+    for (let row = 0; row < N; row++) {
+      for (let col = 0; col < N; col++) {
+        const [lr, lc] = mapLogical(1, row, col);
+        const c = getColor(1, now, lr, lc, 1.0);
+        drawCell([
+          sp(col,   row,   0, ox, oy),
+          sp(col+1, row,   0, ox, oy),
+          sp(col+1, row+1, 0, ox, oy),
+          sp(col,   row+1, 0, ox, oy),
+        ], c);
+      }
+    }
+  };
+}, 'cube-preview');
+</script>
+</body>
+</html>
